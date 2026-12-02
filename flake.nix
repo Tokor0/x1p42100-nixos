@@ -1,5 +1,13 @@
 {
   description = "NixOS for the Qualcomm X1P (x1p42100) Lenovo IdeaPad Slim 5x";
+  # Prebuilt kernels from .github/workflows/kernel.yml. Nix asks before using
+  # these (or takes them with --accept-flake-config); only trusted users can.
+  nixConfig = {
+    extra-substituters = [ "https://tokoro.cachix.org" ];
+    extra-trusted-public-keys = [
+      "tokoro.cachix.org-1:ELJbO4Qp3QtnUmo2TcIKf3bhkF4vzy5OXl2vCOkUK2k="
+    ];
+  };
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-parts = {
