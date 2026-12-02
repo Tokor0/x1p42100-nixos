@@ -1,0 +1,21 @@
+name: Eval
+
+# Cheap check that both configurations still evaluate. Builds nothing.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  eval:
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        attr:
+          - nixosConfigurations.slim5x-system.config.system.build.toplevel
+          - nixosConfigurations.slim5x-iso.config.system.build.isoImage
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix eval --raw .#${{ matrix.attr }}.drvPath

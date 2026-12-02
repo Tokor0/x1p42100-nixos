@@ -1,0 +1,66 @@
+name: Kernel
+
+# Build the kernel natively on GitHub's arm64 runners and push it to Cachix,
+# so the laptop substitutes it instead of compiling for hours. Only runs when
+# something that feeds the kernel derivation changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - flake.lock
+      - flake.nix
+      - modules/x1p42100.nix
+      - patches/**
+      - .github/workflows/kernel.yml
+  workflow_dispatch:
+
+concurrency:
+  group: kernel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      # The kernel tree, build dir and .dev output need more than the ~14 GB the
+      # runner has free out of the box.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/.ghcup /opt/hostedtoolcache /usr/local/share/boost \
+            /usr/share/swift /usr/local/julia* /opt/az /usr/local/share/powershell \
+            /usr/local/share/chromium /usr/local/lib/node_modules || true
+          sudo docker image prune --all --force || true
+          df -h /
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            max-jobs = 1
+            cores = 0
+
+      # Adds the substituter (a commit that only touches the system config
+      # finds the kernel already cached). Pushing is done explicitly below, so
+      # the unpacked kernel source and other build-time paths stay out of the
+      # cache.
+      - uses: cachix/cachix-action@v16
+        with:
+          name: tokoro
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
+
+      - name: Build kernel
+        run: |
+          nix build -L --print-out-paths \
+            .#packages.aarch64-linux.x1p-linux.out \
+            .#packages.aarch64-linux.x1p-linux.dev \
+            | tee out-paths
+
+      # .dev is pushed too: el2-sleep.nix builds an out-of-tree module against
+      # it, and without it a cache hit on the kernel alone still means a rebuild.
+      - name: Push to Cachix
+        run: xargs nix path-info -r < out-paths | cachix push tokoro
