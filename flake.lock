@@ -84,16 +84,16 @@
     "linux-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1795200241,
-        "narHash": "sha256-hMa49GSvCrtivOlYNYw9Txm1KskJGjF02n7xj+IRuhM=",
+        "lastModified": 1796029640,
+        "narHash": "sha256-8qbQKy854WrVcbHcg9hInPLf+scqaRV77xXhoyYDG+c=",
         "owner": "jglathe",
         "repo": "linux_ms_dev_kit",
-        "rev": "8d704ad1f8adf5d068480b929b73a2597f9e967b",
+        "rev": "cc4450aa82ab3ea358b670f46bd245ff77376b97",
         "type": "github"
       },
       "original": {
         "owner": "jglathe",
-        "ref": "jg/ubuntu-qcom-x1e-7.3.3-jg-2",
+        "ref": "jg/ubuntu-qcom-x1e-7.3.3-jg-5",
         "repo": "linux_ms_dev_kit",
         "type": "github"
       }

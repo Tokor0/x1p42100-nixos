@@ -61,9 +61,8 @@
         nativeBuildInputs = kernel.moduleBuildDependencies;
         preBuild = ''
           cp ${inputs.x1e-sleep-src}/modules/el1tmr/el1tmr.c .
-          cp ${inputs.x1e-sleep-src}/modules/aoss-cxsd-only/aoss_cxsd_only.c .
           cp ${wifiPortD3} wifi_port_d3.c
-          echo 'obj-m := el1tmr.o aoss_cxsd_only.o wifi_port_d3.o' > Makefile
+          echo 'obj-m := el1tmr.o wifi_port_d3.o' > Makefile
         '';
         # kbuild's modules_install signs each module and writes the
         # <module>.ko.cer certificate that aggregateModules expects.
@@ -80,12 +79,6 @@
       setup = pkgs.writeShellScript "x1-el2-sleep-setup" ''
         # Refuses to load unless the kernel itself runs in EL2 (VHE).
         modprobe el1tmr
-
-        # aoss_cxsd_only fails until the AOSS QMP device has probed.
-        for _ in $(seq 30); do
-          modprobe aoss_cxsd_only && break
-          sleep 1
-        done
 
         ${lib.optionalString (cfg.wifiPciDomain != null) ''
           port=/sys/bus/pci/devices/${lib.fixedWidthString 4 "0" (toString cfg.wifiPciDomain)}:00:00.0
@@ -149,7 +142,13 @@
 
         specialisation.el2.configuration = {
           boot.extraModulePackages = [ sleepModules ];
-          boot.kernelParams = [ "pcie_port_pm=force" ];
+          boot.kernelParams = [
+            "pcie_port_pm=force"
+            # CX collapse and DDR self-refresh, but no AOSS sleep (AOSD): it
+            # saved nothing here (0.245 vs 0.244 W) and issue #102 reports
+            # hourly resets with it on other X1 laptops.
+            "qcom_aoss.prevent_aoss_sleep=1"
+          ];
 
           systemd.services.x1-el2-sleep = {
             description = "Prepare deep s2idle in EL2";
@@ -164,70 +163,6 @@
               ExecStart = setup;
             };
           };
-
-          # Only the booted DTB: the overlay needs a base built with symbols.
-          # Read the name from the specialisation's own config, where el2.nix
-          # has already switched it to the -el2 DTB.
-          imports = [
-            (
-              { config, ... }:
-              {
-                hardware.deviceTree.filter = baseNameOf config.hardware.deviceTree.name;
-              }
-            )
-          ];
-          hardware.deviceTree.overlays = [
-            {
-              name = "x1-el2-sleep";
-              # Plain dtc: NixOS' dtsText path needs the kernel's dev output.
-              dtboFile = pkgs.runCommand "x1-el2-sleep.dtbo" {
-                nativeBuildInputs = [ pkgs.dtc ];
-              } "dtc -@ -I dts -O dtb -o $out ${pkgs.writeText "x1-el2-sleep.dts" ''
-                /dts-v1/;
-                /plugin/;
-
-                / {
-                	compatible = "qcom,x1p42100";
-                };
-
-                &{/cpus/domain-idle-states} {
-                	/* ACPI \_SB.SYSM._LPI "platform.SS1" */
-                	domain_ss1: domain-sleep-1 {
-                		compatible = "domain-idle-state";
-                		arm,psci-suspend-param = <0x02000154>;
-                		entry-latency-us = <250>;
-                		exit-latency-us = <250>;
-                		min-residency-us = <7500>;
-                	};
-                };
-
-                /*
-                 * The firmware denies both system states unless the clusters
-                 * request CL5. Suspend only: CL5 from runtime idle trips the
-                 * DC ZVA erratum, and DRIPS from runtime idle hangs the SoC.
-                 */
-                &cluster_cl5 {
-                	system-state;
-                };
-
-                &domain_ss3 {
-                	system-state;
-                };
-
-                &cluster_pd0 {
-                	domain-idle-states = <&cluster_cl4>, <&cluster_cl5>;
-                };
-
-                &cluster_pd1 {
-                	domain-idle-states = <&cluster_cl4>, <&cluster_cl5>;
-                };
-
-                &system_pd {
-                	domain-idle-states = <&domain_ss1>, <&domain_ss3>;
-                };
-              ''}";
-            }
-          ];
         };
       };
     };
