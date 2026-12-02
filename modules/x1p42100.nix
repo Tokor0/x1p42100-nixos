@@ -7,7 +7,17 @@
         version = "7.3.3";
         src = inputs.linux-src;
 
-        kernelPatches = [ ];
+        kernelPatches = [
+          {
+            # The OLED panel ignores DPCD brightness writes until the source
+            # writes its OUI, which UEFI does only on a cold boot. With the
+            # panel rail switched off in suspend (slim5x.nix), brightness is
+            # stuck after every resume without this. Posted on
+            # jglathe/linux_ms_dev_kit#102, headed for msm-next.
+            name = "drm-msm-dp-write-source-oui";
+            patch = ../patches/drm-msm-dp-write-source-oui.patch;
+          }
+        ];
 
         structuredExtraConfig = with lib.kernel; {
           CLK_X1E80100_CAMCC = yes;
