@@ -93,7 +93,7 @@
       },
       "original": {
         "owner": "jglathe",
-        "ref": "jg/ubuntu-qcom-x1e-7.3.3-jg-5",
+        "ref": "refs/tags/jg/ubuntu-qcom-x1e-7.3.3-jg-5",
         "repo": "linux_ms_dev_kit",
         "type": "github"
       }

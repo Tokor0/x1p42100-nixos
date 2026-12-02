@@ -1,0 +1,93 @@
+name: Update kernel
+
+# jglathe tags each kernel release jg/ubuntu-qcom-x1e-<linux version>-jg-<n>.
+# When a newer tag appears, pin linux-src to it and open a PR, then start the
+# kernel build on that branch so the new kernel lands in Cachix for testing.
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04-arm
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the newest release tag
+        id: tag
+        run: |
+          prefix=jg/ubuntu-qcom-x1e-
+          current=$(sed -n 's|.*github:jglathe/linux_ms_dev_kit?ref=refs/tags/\([^"]*\)".*|\1|p' flake.nix)
+          latest=$(gh api --paginate 'repos/jglathe/linux_ms_dev_kit/tags?per_page=100' -q '.[].name' \
+            | grep -E "^${prefix}[0-9]+(\.[0-9]+)+-jg-[0-9]+$" | sort -V | tail -1)
+          if [ -z "$current" ] || [ -z "$latest" ]; then
+            echo "::error::could not read the current ($current) or latest ($latest) tag"
+            exit 1
+          fi
+          echo "current: $current, latest: $latest"
+          # Only move forward; never "update" to an older tag.
+          newest=$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -1)
+          if [ "$latest" = "$current" ] || [ "$newest" != "$latest" ]; then
+            echo "Already on the newest tag."
+            exit 0
+          fi
+          branch="update-kernel/${latest#"$prefix"}"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "$branch already exists; leaving its PR alone."
+            exit 0
+          fi
+          version=${latest#"$prefix"}
+          version=${version%-jg-*}
+          {
+            echo "current=$current"
+            echo "latest=$latest"
+            echo "version=$version"
+            echo "branch=$branch"
+          } >> "$GITHUB_OUTPUT"
+
+      - if: steps.tag.outputs.latest
+        uses: cachix/install-nix-action@v31
+
+      - name: Pin linux-src to the new tag
+        if: steps.tag.outputs.latest
+        env:
+          CURRENT: ${{ steps.tag.outputs.current }}
+          LATEST: ${{ steps.tag.outputs.latest }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          sed -i "s|?ref=refs/tags/${CURRENT}\"|?ref=refs/tags/${LATEST}\"|" flake.nix
+          # buildLinux's version must match the source's Makefile.
+          sed -i "s|^\(        version = \)\"[^\"]*\";|\1\"${VERSION}\";|" modules/x1p42100.nix
+          nix flake update linux-src
+          git diff --stat
+          grep -q "refs/tags/${LATEST}\"" flake.nix
+          grep -q "version = \"${VERSION}\";" modules/x1p42100.nix
+
+      - name: Open a PR and start the kernel build
+        if: steps.tag.outputs.latest
+        env:
+          CURRENT: ${{ steps.tag.outputs.current }}
+          LATEST: ${{ steps.tag.outputs.latest }}
+          BRANCH: ${{ steps.tag.outputs.branch }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "Move to the ${LATEST#jg/ubuntu-qcom-x1e-} kernel"
+          git push origin "$BRANCH"
+          gh pr create --base main --head "$BRANCH" \
+            --title "Move to the ${LATEST#jg/ubuntu-qcom-x1e-} kernel" \
+            --body "jglathe tagged \`$LATEST\` (was \`$CURRENT\`): https://github.com/jglathe/linux_ms_dev_kit/compare/$CURRENT...$LATEST
+
+          The Kernel workflow is building this branch and will push it to tokoro.cachix.org. Boot-test on the laptop before merging."
+          # Pushes and PRs made with GITHUB_TOKEN start no workflows; dispatches do.
+          gh workflow run kernel.yml --ref "$BRANCH"
+          gh workflow run eval.yml --ref "$BRANCH"
