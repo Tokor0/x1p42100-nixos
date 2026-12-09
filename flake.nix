@@ -20,7 +20,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     linux-src = {
-      url = "github:jglathe/linux_ms_dev_kit?ref=refs/tags/jg/ubuntu-qcom-x1e-7.3.3-jg-5";
+      url = "github:jglathe/linux_ms_dev_kit?ref=refs/tags/jg/ubuntu-qcom-x1e-7.3.3-jg-6";
       flake = false;
     };
     slim5x-firmware = {
