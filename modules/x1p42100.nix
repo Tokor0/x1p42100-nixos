@@ -4,7 +4,7 @@
     { pkgs, lib, ... }:
     {
       packages.x1p-linux = pkgs.buildLinux {
-        version = "7.3.3";
+        version = "7.3.11";
         src = inputs.linux-src;
 
         kernelPatches = [
