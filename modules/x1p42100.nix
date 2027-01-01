@@ -35,6 +35,8 @@
           # Ubuntu's IgH EtherCAT master uses x86-only cpu_khz; Ubuntu builds it
           # on amd64 only. Optional: unreachable while ETHERNET is off.
           IGH_ECAT = option no;
+          # nixpkgs common-config forces this on; unreachable while ETHERNET is off.
+          R8169_LEDS = lib.mkForce (option no);
           MFD_QCOM_RPM = yes;
           # Ubuntu's AppArmor SAUCE patches use skb->secmark without guarding
           # it on CONFIG_NETWORK_SECMARK, which Ubuntu always enables.
