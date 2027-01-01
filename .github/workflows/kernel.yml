@@ -56,11 +56,11 @@ jobs:
       - name: Build kernel
         run: |
           nix build -L --print-out-paths \
-            .#packages.aarch64-linux.x1p-linux.out \
-            .#packages.aarch64-linux.x1p-linux.dev \
+            '.#packages.aarch64-linux.x1p-linux^*' \
             | tee out-paths
 
-      # .dev is pushed too: el2-sleep.nix builds an out-of-tree module against
-      # it, and without it a cache hit on the kernel alone still means a rebuild.
+      # Every output is pushed (out, dev, modules): the system needs .modules
+      # and el2-sleep.nix builds against .dev, and Nix can only get a missing
+      # output by rebuilding the whole kernel.
       - name: Push to Cachix
         run: xargs nix path-info -r < out-paths | cachix push tokoro
